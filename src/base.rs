@@ -1,3 +1,4 @@
+use crate::error::Error;
 use derive_new::new;
 
 // ============================================================================
@@ -235,17 +236,23 @@ pub struct ContainerPool {
     pub containers: [Container; CONTAINERPOOL_SIZE],
 }
 
-impl ContainerPool {
-    pub fn new() -> Self {
+impl Default for ContainerPool {
+    fn default() -> Self {
         Self {
             items: [PoolItem::default(); CONTAINERPOOL_SIZE],
             containers: std::array::from_fn(|_| Container::default()),
         }
     }
+}
+
+impl ContainerPool {
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     /// Find the slot with the oldest `last_update` and assign it to `id`.
-    /// Panics if all slots are from the current frame (pool exhausted).
-    pub fn init(&mut self, frame: i32, id: Id) -> usize {
+    /// Returns an error if all slots are from the current frame (pool exhausted).
+    pub fn init(&mut self, frame: i32, id: Id) -> Result<usize, Error> {
         let mut n = 0usize;
         let mut f = frame;
         for (i, item) in self.items.iter().enumerate() {
@@ -254,13 +261,12 @@ impl ContainerPool {
                 n = i;
             }
         }
-        assert!(
-            self.items[n].last_update < frame,
-            "Container pool exhausted in frame {frame}"
-        );
+        if self.items[n].last_update >= frame {
+            return Err(Error::ContainerPoolExhausted);
+        }
         self.items[n].id = id;
         self.items[n].last_update = frame;
-        n
+        Ok(n)
     }
 
     /// Find a pool slot by id. Returns `Some(index)` if found.
@@ -284,15 +290,22 @@ pub struct TreeNodePool {
     pub items: [PoolItem; TREENODEPOOL_SIZE],
 }
 
-impl TreeNodePool {
-    pub fn new() -> Self {
+impl Default for TreeNodePool {
+    fn default() -> Self {
         Self {
             items: [PoolItem::default(); TREENODEPOOL_SIZE],
         }
     }
+}
+
+impl TreeNodePool {
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     /// Find the slot with the oldest `last_update` and assign it to `id`.
-    pub fn init(&mut self, frame: i32, id: Id) -> usize {
+    /// Returns an error if all slots are from the current frame (pool exhausted).
+    pub fn init(&mut self, frame: i32, id: Id) -> Result<usize, Error> {
         let mut n = 0usize;
         let mut f = frame;
         for (i, item) in self.items.iter().enumerate() {
@@ -301,13 +314,12 @@ impl TreeNodePool {
                 n = i;
             }
         }
-        assert!(
-            self.items[n].last_update < frame,
-            "TreeNode pool exhausted in frame {frame}"
-        );
+        if self.items[n].last_update >= frame {
+            return Err(Error::TreeNodePoolExhausted);
+        }
         self.items[n].id = id;
         self.items[n].last_update = frame;
-        n
+        Ok(n)
     }
 
     /// Find a pool slot by id.

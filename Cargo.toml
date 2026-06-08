@@ -3,10 +3,28 @@ name = "microui"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+default = []
+raylib-backend = ["dep:raylib"]
+canvas2d-backend = ["dep:wasm-bindgen", "dep:web-sys"]
+
 [dependencies]
 derive-new = "0.7.0"
 bitflags = "2.4"
 thiserror = "2.0.18"
+raylib = { version = "5.0", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+web-sys = { version = "0.3", optional = true, features = [
+    "CanvasRenderingContext2d",
+    "TextMetrics",
+    "MouseEvent",
+    "KeyboardEvent",
+    "WheelEvent",
+] }
 
 [dev-dependencies]
 raylib = "5.0"
+
+[[example]]
+name = "raylib_demo"
+required-features = ["raylib-backend"]
