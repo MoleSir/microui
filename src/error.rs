@@ -1,4 +1,4 @@
-use crate::base::Id;
+use crate::Id;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

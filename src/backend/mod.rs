@@ -1,5 +1,4 @@
-use crate::base::*;
-use crate::context::Context;
+use crate::core::*;
 
 // ============================================================================
 // RenderingBackend trait

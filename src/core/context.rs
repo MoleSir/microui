@@ -1,4 +1,4 @@
-use crate::base::*;
+use super::base::*;
 use crate::error::{Error, Result};
 
 // ============================================================================
@@ -594,6 +594,10 @@ impl Context {
         parent.max.y = parent.max.y.max(child.max.y);
 
         Ok(())
+    }
+
+    pub fn layout_rown<const N: usize>(&mut self, widths: &[i32; N], height: i32) -> Result<()> {
+        self.layout_row(N as i32, widths, height)
     }
 
     pub fn layout_row(&mut self, items: i32, widths: &[i32], height: i32) -> Result<()> {

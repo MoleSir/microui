@@ -1,6 +1,7 @@
 use microui::backend::raylib::{handle_input, RaylibBackend, RaylibFontMetrics};
 use microui::backend::RenderingBackend;
-use microui::{Context, Rect, Res};
+use microui::ui::App;
+use microui::{Rect, Res};
 use raylib::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -11,53 +12,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     const FONT_SIZE: i32 = 50;
     let mut hue_value: f32 = 0.0;
-    let mut ctx = Context::new(Box::new(RaylibFontMetrics::new(FONT_SIZE)));
-    ctx.style.title_height = FONT_SIZE + 8;
-    ctx.style.size.y = FONT_SIZE + 8;
+    let mut app = App::new(Box::new(RaylibFontMetrics::new(FONT_SIZE)));
+    app.style.title_height = FONT_SIZE + 8;
+    app.style.size.y = FONT_SIZE + 8;
 
     while !rl.window_should_close() {
         // Feed input from raylib into microui
-        handle_input(&mut rl, &mut ctx);
+        handle_input(&mut rl, &mut app.ctx);
 
         // --- UI definition ---
-        ctx.begin();
+        app.begin(|ui| {
+            ui.window("Demo Window", Rect::new(40, 40, 1000, 800), |ui| {
+                ui.layout_rown(&[200, -1], 0)?;
 
-        if ctx.begin_window("Demo Window", Rect::new(40, 40, 1000, 800))?.contains(Res::ACTIVE) {
-            ctx.layout_row(2, &[200, -1], 0)?;
+                ui.label("First:")?;
+                if ui.button("Button 1")?.contains(Res::SUBMIT) {
+                    println!("Pressed button 1");
+                }
 
-            ctx.label("First:")?;
-            if ctx.button("Button 1")?.contains(Res::SUBMIT) {
-                println!("Pressed button 1");
-            }
+                ui.label("Second:")?;
+                if ui.button("Button 2")?.contains(Res::SUBMIT) {
+                    println!("Pressed button 2");
+                    ui.open_popup("My popup")?;
+                }
 
-            ctx.label("Second:")?;
-            if ctx.button("Button 2")?.contains(Res::SUBMIT) {
-                println!("Pressed button 2");
-                ctx.open_popup("My popup")?;
-            }
+                ui.popup("My popup", |ui| {
+                    ui.label("Hello world!")?;
+                    Ok(())
+                })?;
 
-            if ctx.begin_popup("My popup")?.contains(Res::ACTIVE) {
-                ctx.label("Hello world!")?;
-                ctx.end_popup()?;
-            }
-        }
-        ctx.end_window()?;
+                Ok(())
+            })?;
 
-        if ctx.begin_window("Sclice Window", Rect::new(40, 40, 1000, 800))?.contains(Res::ACTIVE) {
-            ctx.layout_row(2, &[200, -1], 0)?;
+            ui.window("Slider Window", Rect::new(60, 60, 1000, 800), |ui| {
+                ui.layout_rown(&[200, -1], 0)?;
 
-            ctx.label("First:")?;
-            ctx.slider(&mut hue_value, 0.0, 360.0)?;
-        }
-        ctx.end_window()?;
+                ui.label("Hue:")?;
+                ui.slider(&mut hue_value, 0.0, 360.0)?;
+                Ok(())
+            })?;
 
-        ctx.end()?;
+            Ok(())
+        })?;
 
         // --- Rendering ---
         let mut d = rl.begin_drawing(&thread);
         d.clear_background(Color::color_from_hsv(hue_value, 1.0, 1.0));
         let mut backend = RaylibBackend::new(&mut d, FONT_SIZE);
-        backend.render(&ctx);
+        backend.render(&app.ctx);
     }
 
     Ok(())
