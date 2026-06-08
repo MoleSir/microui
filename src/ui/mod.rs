@@ -1,30 +1,39 @@
-use crate::{Context, FontMetrics, Opt, Rect, Res, Result};
+mod window;
+mod panel;
+mod treenode;
+mod layout;
+pub use window::*;
+pub use panel::*;
+pub use treenode::*;
+pub use layout::*;
+
+use crate::{Context, FontMetrics, Icon, Id, Opt, Real, Rect, Res, Result};
 use std::ops::{Deref, DerefMut};
 
 // ============================================================================
-// App — high-level wrapper around Context
+// Ui — high-level wrapper around Context
 // ============================================================================
 
 /// High-level UI wrapper that provides a Rust-idiomatic callback-based API.
 ///
-/// `App` owns a [`Context`] and provides a [`begin`](App::begin) method that
+/// `Ui` owns a [`Context`] and provides a [`begin`](Ui::begin) method that
 /// automatically calls `begin()` / `end()` around a user-supplied closure.
-/// Inside the closure you receive a [`Ui`] handle, which offers
-/// [`window`](Ui::window), [`panel`](Ui::panel),
-/// [`treenode`](Ui::treenode), and [`popup`](Ui::popup) methods.
+/// Inside the closure you receive a [`Frame`] handle, which offers
+/// [`window`](Frame::window), [`panel`](Frame::panel),
+/// [`treenode`](Frame::treenode), and [`popup`](Frame::popup) methods.
 /// Each takes a callback and handles the `begin_*` / `end_*` pair internally —
 /// you never need to manually close anything.
-pub struct App {
+pub struct Ui {
     pub ctx: Context,
 }
 
-impl App {
+impl Ui {
     /// Wrap an existing [`Context`].
     pub fn new(fonts: Box<dyn FontMetrics>) -> Self {
         Self { ctx: Context::new(fonts) }
     }
 
-    /// Run one App begin.
+    /// Run one Ui begin.
     ///
     /// Calls [`Context::begin`] before the closure and [`Context::end`] after it.
     ///
@@ -41,93 +50,86 @@ impl App {
     /// ```
     pub fn begin<F, T>(&mut self, f: F) -> Result<T>
     where
-        F: FnOnce(&mut Ui) -> Result<T>,
+        F: FnOnce(&mut Frame) -> Result<T>,
     {
         self.ctx.begin();
-        let mut ui = Ui { ctx: &mut self.ctx };
+        let mut ui = Frame { ctx: &mut self.ctx };
         let result = f(&mut ui);
         self.ctx.end()?;
         result
     }
 
-    /// Open a popup by name. Call this *before* [`Ui::popup`] — typically
+    /// Open a popup by name. Call this *before* [`Frame::popup`] — typically
     /// in response to a button click during the same begin, via a shared flag.
     pub fn open_popup(&mut self, name: &str) -> Result<()> {
         self.ctx.open_popup(name)
     }
 }
 
-impl Deref for App {
+impl Deref for Ui {
     type Target = Context;
     fn deref(&self) -> &Context {
         &self.ctx
     }
 }
 
-impl DerefMut for App {
+impl DerefMut for Ui {
     fn deref_mut(&mut self) -> &mut Context {
         &mut self.ctx
     }
 }
 
 // ============================================================================
-// Ui — the handle passed to every closure
+// Frame — the handle passed to every closure
 // ============================================================================
 
-/// Handle passed to [`App::begin`] closures and every nested container callback.
+/// Handle passed to [`Ui::begin`] closures and every nested container callback.
 ///
 /// Derefs to [`Context`] so all widget methods (`button`, `label`, `slider`,
 /// `checkbox`, `textbox`, `number`, `text`, `header`, `layout_row`, …) are
-/// available directly.  Use the methods defined on `Ui` itself to open
+/// available directly.  Use the methods defined on `Frame` itself to open
 /// containers — they take callbacks and handle `begin_*`/`end_*` internally.
-pub struct Ui<'a> {
+pub struct Frame<'a> {
     ctx: &'a mut Context,
 }
 
-impl<'a> Deref for Ui<'a> {
-    type Target = Context;
-    fn deref(&self) -> &Context {
-        self.ctx
+impl<'a> WithFrame for Frame<'a> {
+    fn context(&mut self) -> &mut Context {
+        &mut self.ctx
     }
 }
 
-impl<'a> DerefMut for Ui<'a> {
-    fn deref_mut(&mut self) -> &mut Context {
-        self.ctx
-    }
-}
+pub trait WithFrame {
+    fn context(&mut self) -> &mut Context;
 
-impl<'a> Ui<'a> {
     // ========================================================================
     // Window
     // ========================================================================
 
     /// Open a window. The callback runs only if the window is open (active).
     /// `end_window()` is always called, even if the callback is skipped or fails.
-    pub fn window<F>(&mut self, title: &str, rect: Rect, f: F) -> Result<()>
+    fn window<F>(&mut self, title: &str, rect: Rect, f: F) -> Result<()>
     where
-        F: FnOnce(&mut Ui) -> Result<()>,
+        F: FnOnce(&mut Window) -> Result<()>,
     {
-        let res = self.ctx.begin_window(title, rect)?;
+        let res = self.context().begin_window(title, rect)?;
         if res.contains(Res::ACTIVE) {
-            f(&mut Ui { ctx: &mut *self.ctx })?;
+            f(&mut Window::new(self.context()))?;
         }
-        self.ctx.end_window()?;
+        self.context().end_window()?;
         Ok(())
     }
 
     /// Open a window with extra [`Opt`] flags.
-    pub fn window_ex<F>(&mut self, title: &str, rect: Rect, opt: Opt, f: F) -> Result<()>
+    fn window_ex<F>(&mut self, title: &str, rect: Rect, opt: Opt, f: F) -> Result<()>
     where
-        F: FnOnce(&mut Ui) -> Result<()>,
+        F: FnOnce(&mut Window) -> Result<()>,
     {
-        let res = self.ctx.begin_window_ex(title, rect, opt)?;
+        let res = self.context().begin_window_ex(title, rect, opt)?;
         if res.contains(Res::ACTIVE) {
-            f(&mut Ui {
-                ctx: &mut *self.ctx,
-            })?;
+            f(&mut Window::new(self.context()))?;
         }
-        self.ctx.end_window()?;
+        self.context().end_window()?;
         Ok(())
     }
 
@@ -137,28 +139,24 @@ impl<'a> Ui<'a> {
 
     /// Open a panel. The callback always runs.
     /// `end_panel()` is always called.
-    pub fn panel<F>(&mut self, name: &str, f: F) -> Result<()>
+    fn panel<F>(&mut self, name: &str, f: F) -> Result<()>
     where
-        F: FnOnce(&mut Ui) -> Result<()>,
+        F: FnOnce(&mut Panel) -> Result<()>,
     {
-        self.ctx.begin_panel(name)?;
-        f(&mut Ui {
-            ctx: &mut *self.ctx,
-        })?;
-        self.ctx.end_panel()?;
+        self.context().begin_panel(name)?;
+        f(&mut Panel::new(self.context()))?;
+        self.context().end_panel()?;
         Ok(())
     }
 
     /// Open a panel with extra [`Opt`] flags.
-    pub fn panel_ex<F>(&mut self, name: &str, opt: Opt, f: F) -> Result<()>
+    fn panel_ex<F>(&mut self, name: &str, opt: Opt, f: F) -> Result<()>
     where
-        F: FnOnce(&mut Ui) -> Result<()>,
+        F: FnOnce(&mut Panel) -> Result<()>,
     {
-        self.ctx.begin_panel_ex(name, opt)?;
-        f(&mut Ui {
-            ctx: &mut *self.ctx,
-        })?;
-        self.ctx.end_panel()?;
+        self.context().begin_panel_ex(name, opt)?;
+        f(&mut Panel::new(self.context()))?;
+        self.context().end_panel()?;
         Ok(())
     }
 
@@ -168,55 +166,112 @@ impl<'a> Ui<'a> {
 
     /// Open a tree-node. The callback runs only when the node is expanded.
     /// `end_treenode()` is always called, even if the node is collapsed.
-    pub fn treenode<F>(&mut self, label: &str, f: F) -> Result<()>
+    fn treenode<F>(&mut self, label: &str, f: F) -> Result<()>
     where
-        F: FnOnce(&mut Ui) -> Result<()>,
+        F: FnOnce(&mut TreeNode) -> Result<()>,
     {
-        let res = self.ctx.begin_treenode(label)?;
+        let res = self.context().begin_treenode(label)?;
         if res.contains(Res::ACTIVE) {
-            f(&mut Ui {
-                ctx: &mut *self.ctx,
-            })?;
+            f(&mut TreeNode::new(self.context()))?;
         }
-        self.ctx.end_treenode()?;
+        self.context().end_treenode()?;
         Ok(())
     }
 
     /// Open a tree-node with extra [`Opt`] flags.
-    pub fn treenode_ex<F>(&mut self, label: &str, opt: Opt, f: F) -> Result<()>
+    fn treenode_ex<F>(&mut self, label: &str, opt: Opt, f: F) -> Result<()>
     where
-        F: FnOnce(&mut Ui) -> Result<()>,
+        F: FnOnce(&mut TreeNode) -> Result<()>,
     {
-        let res = self.ctx.begin_treenode_ex(label, opt)?;
+        let res = self.context().begin_treenode_ex(label, opt)?;
         if res.contains(Res::ACTIVE) {
-            f(&mut Ui {
-                ctx: &mut *self.ctx,
-            })?;
+            f(&mut TreeNode::new(self.context()))?;
         }
-        self.ctx.end_treenode()?;
+        self.context().end_treenode()?;
         Ok(())
     }
 
-    // ========================================================================
-    // Popup
-    // ========================================================================
-
-    /// Open a popup. The callback runs only when the popup is open.
-    ///
-    /// `open_popup(name)` must have been called earlier (typically via
-    /// [`Context::open_popup`] or [`Ui::open_popup`]) for the popup to appear.
-    /// `end_popup()` is always called.
-    pub fn popup<F>(&mut self, name: &str, f: F) -> Result<()>
+    fn column_layout<F>(&mut self, f: F) -> Result<()> 
     where
-        F: FnOnce(&mut Ui) -> Result<()>,
+        F: FnOnce(&mut ColumnLayout) -> Result<()>,
     {
-        let res = self.ctx.begin_popup(name)?;
-        if res.contains(Res::ACTIVE) {
-            f(&mut Ui {
-                ctx: &mut *self.ctx,
-            })?;
-        }
-        self.ctx.end_popup()?;
+        self.context().layout_begin_column()?;
+        f(&mut ColumnLayout::new(self.context()))?;
+        self.context().layout_end_column()?;
         Ok(())
+    }
+
+    #[inline]
+    fn row_layout<const N: usize, F>(&mut self, widths: &[i32; N], height: i32, f: F) -> Result<()> 
+    where
+        F: FnOnce(&mut RowLayout) -> Result<()>,
+    {
+        self.context().layout_rown(widths, height)?;
+        f(&mut RowLayout::new(self.context()))?;
+        Ok(())
+    }
+}
+
+pub trait WithWidget {
+    fn context(&mut self) -> &mut Context;
+
+    #[inline]
+    fn label(&mut self, text: &str) -> Result<()> {
+        self.context().label(text)
+    }
+
+    #[inline]
+    fn button_ex(&mut self, label: &str, icon: Option<Icon>, opt: Opt) -> Result<Res> {
+        self.context().button_ex(label, icon, opt)
+    }
+
+    #[inline]
+    fn button(&mut self, label: &str) -> Result<Res> {
+        self.context().button(label)
+    }
+
+    #[inline]
+    fn slider_ex(&mut self, value: &mut Real, low: Real, high: Real, step: Real, fmt: &str, opt: Opt) -> Result<Res> {
+        self.context().slider_ex(value, low, high, step, fmt, opt)
+    }
+
+    #[inline]
+    fn slider(&mut self, value: &mut Real, low: Real, high: Real) -> Result<Res> {
+        self.context().slider(value, low, high)
+    }
+
+    #[inline]
+    fn number_ex(&mut self, value: &mut Real, step: Real, fmt: &str, opt: Opt) -> Result<Res> {
+        self.context().number_ex(value, step, fmt, opt)
+    }
+
+    #[inline]
+    fn number(&mut self, value: &mut Real, step: Real) -> Result<Res> {
+        self.context().number(value, step)
+    }
+
+    #[inline]
+    fn textbox_raw(&mut self, buf: &mut String, id: Id, r: Rect, opt: Opt) -> Result<Res> {
+        self.context().textbox_raw(buf, id, r, opt)
+    }
+
+    #[inline]
+    fn textbox_ex(&mut self, buf: &mut String, opt: Opt) -> Result<Res> {
+        self.context().textbox_ex(buf, opt)
+    }
+    
+    #[inline]
+    fn text(&mut self, text: &str) -> Result<()> {
+        self.context().text(text)
+    }
+
+    #[inline]
+    fn checkbox(&mut self, label: &str, state: &mut bool) -> Result<Res> {
+        self.context().checkbox(label, state)
+    }
+
+    #[inline]
+    fn open_popup(&mut self, name: &str) -> Result<()> {
+        self.context().open_popup(name)
     }
 }

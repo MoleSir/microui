@@ -1220,13 +1220,7 @@ impl Context {
     // Widget: Textbox (raw)
     // ========================================================================
 
-    pub fn textbox_raw(
-        &mut self,
-        buf: &mut String,
-        id: Id,
-        r: Rect,
-        opt: Opt,
-    ) -> Result<Res> {
+    pub fn textbox_raw(&mut self, buf: &mut String, id: Id, r: Rect, opt: Opt) -> Result<Res> {
         let mut res = Res::empty();
         self.update_control(id, r, opt | Opt::HOLDFOCUS)?;
 
