@@ -1,0 +1,12 @@
+[package]
+name = "microui"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+derive-new = "0.7.0"
+bitflags = "2.4"
+thiserror = "2.0.18"
+
+[dev-dependencies]
+raylib = "5.0"
