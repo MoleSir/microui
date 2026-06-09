@@ -7,6 +7,7 @@ edition = "2024"
 default = []
 raylib-backend = ["dep:raylib"]
 canvas2d-backend = ["dep:wasm-bindgen", "dep:web-sys"]
+tiny-skia-backend = ["dep:tiny-skia", "dep:fontdue"]
 
 [dependencies]
 derive-new = "0.7.0"
@@ -25,11 +26,21 @@ web-sys = { version = "0.3", optional = true, features = [
     "HtmlCanvasElement",
     "Element",
 ] }
+tiny-skia = { version = "0.11", optional = true }
+fontdue = { version = "0.9", optional = true }
 
 [[example]]
 name = "raylib_demo"
 required-features = ["raylib-backend"]
 
 [[example]]
+name = "calculator"
+required-features = ["raylib-backend"]
+
+[[example]]
 name = "canvas2d_demo"
 required-features = ["canvas2d-backend"]
+
+[[example]]
+name = "tiny_skia_demo"
+required-features = ["tiny-skia-backend"]

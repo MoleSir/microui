@@ -73,3 +73,6 @@ pub mod raylib;
 
 #[cfg(feature = "canvas2d-backend")]
 pub mod canvas2d;
+
+#[cfg(feature = "tiny-skia-backend")]
+pub mod tiny_skia;
