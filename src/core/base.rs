@@ -5,7 +5,6 @@ use derive_new::new;
 // Constants
 // ============================================================================
 
-pub const VERSION: &str = "2.02";
 pub const COMMANDLIST_SIZE: usize = 256 * 1024;
 pub const ROOTLIST_SIZE: usize = 32;
 pub const CONTAINERSTACK_SIZE: usize = 32;
