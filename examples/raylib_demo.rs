@@ -35,11 +35,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if layout.button("Button 2")?.contains(Res::SUBMIT) {
                             layout.open_popup("My popup")?;
                         }
-        
-                        layout.popup("My popup", |layout| {
-                            layout.label("Hello world!")?;
-                            Ok(())
-                        })?;
+
+                        Ok(())
+                    })?;
+
+                    window.popup("My popup", |popup| {
+                        popup.label("Hello world!")?;
                         Ok(())
                     })?;
                 }

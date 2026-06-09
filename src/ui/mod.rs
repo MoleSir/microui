@@ -2,10 +2,12 @@ mod window;
 mod panel;
 mod treenode;
 mod layout;
+mod popup;
 pub use window::*;
 pub use panel::*;
 pub use treenode::*;
 pub use layout::*;
+pub use popup::*;
 
 use crate::{Context, FontMetrics, Icon, Id, Opt, Real, Rect, Res, Result};
 use std::ops::{Deref, DerefMut};
@@ -259,7 +261,32 @@ pub trait WithWidget {
     fn textbox_ex(&mut self, buf: &mut String, opt: Opt) -> Result<Res> {
         self.context().textbox_ex(buf, opt)
     }
-    
+
+    #[inline]
+    fn textbox(&mut self, buf: &mut String) -> Result<Res> {
+        self.context().textbox(buf)
+    }
+
+    #[inline]
+    fn header_ex(&mut self, label: &str, opt: Opt) -> Result<Res> {
+        self.context().header_ex(label, opt)
+    }
+
+    #[inline]
+    fn header(&mut self, label: &str) -> Result<Res> {
+        self.context().header(label)
+    }
+
+    #[inline]
+    fn set_focus(&mut self, id: Id) {
+        self.context().set_focus(id)
+    }
+
+    #[inline]
+    fn layout_row(&mut self, items: i32, widths: &[i32], height: i32) -> Result<()> {
+        self.context().layout_row(items, widths, height)
+    }
+
     #[inline]
     fn text(&mut self, text: &str) -> Result<()> {
         self.context().text(text)

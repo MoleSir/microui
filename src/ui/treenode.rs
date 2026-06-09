@@ -1,5 +1,5 @@
 use crate::{Context, Res, Result};
-use super::{WithFrame, WithWidget};
+use super::{PopupCtx, WithFrame, WithWidget};
 
 #[derive(derive_new::new)]
 pub struct TreeNode<'a> {
@@ -23,18 +23,16 @@ impl<'a> TreeNode<'a> {
     ///
     /// `open_popup(name)` must have been called earlier (typically via
     /// [`Context::open_popup`] or [`Frame::open_popup`]) for the popup to appear.
-    /// `end_popup()` is always called.
+    /// `end_popup()` is called only when the popup was active.
     pub fn popup<F>(&mut self, name: &str, f: F) -> Result<()>
     where
-        F: FnOnce(&mut TreeNode) -> Result<()>,
+        F: FnOnce(&mut PopupCtx) -> Result<()>,
     {
         let res = self.ctx.begin_popup(name)?;
         if res.contains(Res::ACTIVE) {
-            f(&mut TreeNode {
-                ctx: &mut *self.ctx,
-            })?;
+            f(&mut PopupCtx::new(&mut *self.ctx))?;
+            self.ctx.end_popup()?;
         }
-        self.ctx.end_popup()?;
         Ok(())
     }
 }

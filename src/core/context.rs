@@ -1495,11 +1495,14 @@ impl Context {
 
     pub fn begin_treenode_ex(&mut self, label: &str, opt: Opt) -> Result<Res> {
         let res = self.header_internal(label, true, opt)?;
-        if res.contains(Res::ACTIVE) {
-            self.get_layout_mut()?.indent += self.style.indent;
-            self.id_stack.push(self.last_id);
-            self.treenode_depth += 1;
-        }
+        // Always push state so that end_treenode() — which is called
+        // unconditionally by the Frame API — always has matching state
+        // to clean up.  This fixes a bug where a collapsed inner treenode
+        // inside an active outer treenode would steal the outer's depth,
+        // indent, and id-stack entry, corrupting sibling layout.
+        self.get_layout_mut()?.indent += self.style.indent;
+        self.id_stack.push(self.last_id);
+        self.treenode_depth += 1;
         Ok(res)
     }
 

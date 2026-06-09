@@ -196,9 +196,9 @@ mod tests {
         {
             let res = ctx.begin_treenode("Collapsed").unwrap();
             assert!(res.is_empty(), "Treenode starts collapsed without EXPANDED flag");
-            // Even though collapsed, we still need to close it properly.
-            // The indent/stack is only modified when ACTIVE.
-            // Since it's not active, we must NOT call end_treenode.
+            // end_treenode() is always safe to call — begin_treenode now
+            // always pushes state so the pair stays balanced.
+            ctx.end_treenode().unwrap();
         }
 
         // With EXPANDED flag, it starts open.
@@ -247,5 +247,109 @@ mod tests {
         assert!(ctx.key_pressed.is_empty(), "key_pressed should be cleared");
         assert!(ctx.input_text.is_empty(), "input_text should be cleared");
         assert_eq!(ctx.scroll_delta, Vec2::new(0, 0));
+    }
+
+    #[test]
+    fn test_two_headers_expand_first() {
+        use ui::*;
+        let mut ui = Ui::new(Box::new(TestFontMetrics));
+
+        // Use Opt::EXPANDED to force the first header open without
+        // needing the multi-frame hover/click dance.
+        ui.begin(|ui| {
+            ui.window("Demo", Rect::new(10, 10, 400, 300), |w| {
+                let h1 = w.header_ex("Test Buttons", Opt::EXPANDED)?;
+                assert!(h1.contains(Res::ACTIVE), "First header should be expanded");
+                if h1.contains(Res::ACTIVE) {
+                    w.row_layout(&[200, -1], 0, |layout| {
+                        layout.label("First:")?;
+                        layout.button("Button 1")?;
+                        Ok(())
+                    })?;
+                    // Popup is NOT open — this was the crash trigger
+                    w.popup("My popup", |popup| {
+                        popup.label("Hello")?;
+                        Ok(())
+                    })?;
+                }
+                let _h2 = w.header("Tree and Text")?;
+                Ok(())
+            })?;
+            Ok(())
+        }).unwrap();
+    }
+
+    /// Regression test: a collapsed inner treenode inside an active outer
+    /// treenode must not steal the outer's indent/id/depth.  Fixed by
+    /// making `begin_treenode_ex` always push state regardless of ACTIVE.
+    #[test]
+    fn test_nested_treenode_indent() {
+        use ui::*;
+        let mut ui = Ui::new(Box::new(TestFontMetrics));
+
+        ui.begin(|ui| {
+            ui.window("Tree", Rect::new(0, 0, 300, 400), |w| {
+                w.treenode_ex("Test 1", Opt::EXPANDED, |tn| {
+                    // Test 1a: collapsed — no callback runs
+                    tn.treenode("Test 1a", |_| Ok(()))?;
+                    // Test 1b: expanded — callback runs
+                    tn.treenode_ex("Test 1b", Opt::EXPANDED, |tn| {
+                        tn.label("child")?;
+                        Ok(())
+                    })?;
+                    Ok(())
+                })?;
+                Ok(())
+            })?;
+            Ok(())
+        }).unwrap();
+
+        // Collect Text commands to find the x-positions of the treenode
+        // header labels.  Test 1a and Test 1b must share the same indent
+        // (one level deeper than Test 1).
+        let mut idx = 0;
+        let mut label_positions: Vec<(String, i32)> = Vec::new();
+        while let Some(cmd) = ui.ctx.next_command(&mut idx) {
+            if let Command::Text { text, pos, .. } = cmd {
+                label_positions.push((text.clone(), pos.x));
+            }
+        }
+
+        let pos_1a = label_positions
+            .iter()
+            .find(|(t, _)| t == "Test 1a")
+            .map(|(_, x)| *x);
+        let pos_1b = label_positions
+            .iter()
+            .find(|(t, _)| t == "Test 1b")
+            .map(|(_, x)| *x);
+        let pos_1 = label_positions
+            .iter()
+            .find(|(t, _)| t == "Test 1")
+            .map(|(_, x)| *x);
+
+        // All three labels must exist
+        let (x1, x1a, x1b) = match (pos_1, pos_1a, pos_1b) {
+            (Some(a), Some(b), Some(c)) => (a, b, c),
+            _ => panic!(
+                "Missing treenode labels in output. Found: {:?}",
+                label_positions.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>()
+            ),
+        };
+
+        // Test 1a and Test 1b must have the same x (same indent level)
+        assert_eq!(
+            x1a, x1b,
+            "Test 1a (x={}) and Test 1b (x={}) must share the same indent; \
+             Test 1 is at x={}",
+            x1a, x1b, x1
+        );
+
+        // Both should be indented relative to Test 1
+        assert!(
+            x1a > x1,
+            "Test 1a (x={}) and Test 1b (x={}) must be indented relative to Test 1 (x={})",
+            x1a, x1b, x1
+        );
     }
 }
