@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>microui — Canvas 2D Demo</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #2b2b2b;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: sans-serif;
+        }
+        canvas {
+            border: 1px solid #555;
+            cursor: default;
+            /* The backing-store size is set from Rust; CSS stretches nothing. */
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+
+    <script type="module">
+        import init from './canvas2d_demo.js';
+
+        async function main() {
+            await init();
+        }
+
+        main().catch(console.error);
+    </script>
+</body>
+</html>

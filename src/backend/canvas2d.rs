@@ -32,15 +32,11 @@ impl CanvasFontMetrics {
 
 impl FontMetrics for CanvasFontMetrics {
     fn text_width(&self, _font: MuFont, text: &str) -> i32 {
-        self.ctx.save();
         self.ctx.set_font(&self.font_string());
-        let w = self
-            .ctx
+        self.ctx
             .measure_text(text)
             .map(|m| m.width().ceil() as i32)
-            .unwrap_or(0);
-        self.ctx.restore();
-        w
+            .unwrap_or(0)
     }
 
     fn text_height(&self, _font: MuFont) -> i32 {
@@ -240,12 +236,28 @@ pub fn handle_mouse_up(ctx: &mut crate::Context, event: &MouseEvent) {
 }
 
 /// Feed a [`WheelEvent`] into microui as `input_scroll`.
+///
+/// Interprets the wheel delta according to its [`deltaMode`]:
+///
+/// | Mode | Meaning   | Conversion                |
+/// |------|-----------|---------------------------|
+/// | 0    | pixels    | used as-is                |
+/// | 1    | lines     | multiplied by line height |
+/// | 2    | pages     | ignored (rarely used)     |
+///
+/// [`deltaMode`]: WheelEvent::delta_mode
 pub fn handle_wheel(ctx: &mut crate::Context, event: &WheelEvent) {
-    // Most browsers expose deltaY in "line" units; multiply by a reasonable
-    // line height to get pixel-equivalent scrolling.
     const LINE_HEIGHT: f64 = 20.0;
-    let dy = (event.delta_y() * LINE_HEIGHT) as i32;
-    ctx.input_scroll(0, dy);
+    let dy = match event.delta_mode() {
+        WheelEvent::DOM_DELTA_PIXEL => event.delta_y(),
+        WheelEvent::DOM_DELTA_LINE => event.delta_y() * LINE_HEIGHT,
+        WheelEvent::DOM_DELTA_PAGE => {
+            // Page scrolling is uncommon for UI panels — ignore.
+            return;
+        }
+        _ => event.delta_y(),
+    };
+    ctx.input_scroll(0, dy as i32);
 }
 
 /// Feed a [`KeyboardEvent`] keydown into microui.
@@ -262,6 +274,24 @@ pub fn handle_key_up(ctx: &mut crate::Context, event: &KeyboardEvent) {
     }
 }
 
-// Event wiring in wasm-bindgen is best done on the JS side or with a shared
-// `Rc<RefCell<Context>>`.  Use the individual `handle_*` functions above from
-// your own event listeners.  See the example in `examples/canvas2d_demo.rs`.
+/// Feed a [`KeyboardEvent`] keypress into microui as text input.
+///
+/// Call this from a `keydown` listener to capture printable characters.
+/// Keys already handled by [`handle_key_down`] (Shift, Ctrl, Alt, Enter,
+/// Backspace) are filtered out so they are not double-processed.
+pub fn handle_key_press(ctx: &mut crate::Context, event: &KeyboardEvent) {
+    let key = event.key();
+    // Skip modifier / control keys — those are handled by handle_key_down.
+    if key.len() == 1 {
+        // Only pass printable ASCII and space; ignore non-printable characters.
+        let ch = key.chars().next().unwrap();
+        if ch.is_ascii_graphic() || ch == ' ' {
+            ctx.input_text(&key);
+        }
+    }
+}
+
+/// Feed arbitrary text (e.g. from an IME or `beforeinput` event) into microui.
+pub fn handle_text_input(ctx: &mut crate::Context, text: &str) {
+    ctx.input_text(text);
+}
